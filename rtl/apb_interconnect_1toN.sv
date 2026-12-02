@@ -217,5 +217,9 @@ assign csr_timeout_pending_o = pending_q & {N_SLAVES{CSR_EN}};
 assign irq_o = |csr_timeout_pending_o;
 
 //  SIDEBAND SIGNAL
+logic unmapped;
+assign unmapped = S_PSEL & S_PENABLE & no_hit;
+assign decerr_o = unmapped & warm_rstn_i;
+assign timeout_o = timeout & warm_rstn_i;
 
 endmodule : apb_interconnect_1toN
