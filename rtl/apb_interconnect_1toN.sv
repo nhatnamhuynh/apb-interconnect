@@ -9,7 +9,8 @@ module apb_interconnect_1toN #(
   parameter int unsigned TIMEOUT_CYCLES    = 0,
   parameter bit          CSR_EN            = 1'b1,
   parameter int unsigned TIMEOUT_WIDTH     = 16,
-  parameter bit          REG_SLICE         = 1'b0
+  parameter bit          REG_SLICE         = 1'b0,
+  parameter string RESET_STYLE = "ASYNC"
 ) (
   input  logic                                     PCLK,
   input  logic                                     PRESETn,
@@ -60,6 +61,15 @@ logic                       D_PREADY;
 logic                       D_PSLVERR;
 logic [TIMEOUT_WIDTH-1:0]   thr;
 logic                       timeout;
+
+// ELABORATION CHECK
+generate
+  if (RESET_STYLE != "ASYNC" && RESET_STYLE != "SYNC") begin
+    $error("Invalid RESET_STYLE (%s): must be \"ASYNC\" or \"SYNC\"", RESET_STYLE);
+  end
+
+  
+endgenerate
 
 //  ADDRESS DECODER
 localparam int unsigned OFFSET_BITS = $clog2(DATA_WIDTH/8);
@@ -130,6 +140,68 @@ always_ff @(posedge PCLK, negedge PRESETn) begin
 end
 
 //  CSR INTERFACE
+logic [TIMEOUT_WIDTH-1:0]   thr_masked,
+                            selected_thr;
+logic [N_SLAVES-1:0]        timeout_hit,
+                            pending_q, // sequential - output of d-ff
+                            pending_d; // combinational - input of d-ff
+logic                       phase_setup;
+// logic slv_selected; // defined in COUNTER section
+
+always_comb begin
+  thr_masked = '0;
+  for (int i = 0; i < N_SLAVES; i++) begin
+    thr_masked |= ({TIMEOUT_WIDTH{M_PSEL[i]}} & csr_timeout_thr_i[i]);
+  end
+
+  if (CSR_EN) begin
+    selected_thr = thr_masked;
+  end else begin
+    selected_thr = TIMEOUT_CYCLES[TIMEOUT_WIDTH-1:0];
+  end
+end
+
+assign phase_setup = slv_selected & ~S_PENABLE;
+
+generate
+  if (RESET_STYLE == "ASYNC") begin: gen_thr_async
+    always_ff @(posedge PCLK, negedge PRESETn) begin
+      if (!PRESETn) thr <= '0;
+      else if (!warm_rstn_i) thr <= '0;
+      else if (phase_setup) thr <= selected_thr;
+    end
+  end else if (RESET_STYLE == "SYNC") begin: gen_thr_sync
+    always_ff @(posedge PCLK) begin
+      if (!PRESETn) thr <= '0;
+      else if (!warm_rstn_i) thr <= '0;
+      else if (phase_setup) thr <= selected_thr;
+    end
+  end
+endgenerate
+
+always_comb begin
+  for (int i = 0; i < N_SLAVES; i++) begin
+    timeout_hit[i] = timeout & M_PSEL[i];
+    pending_d[i] = timeout_hit[i] | (pending_q[i] & ~csr_eoi_i[i]);
+  end
+end
+
+generate 
+  if (RESET_STYLE == "ASYNC") begin: gen_pending_async
+    always_ff @(posedge PCLK, negedge PRESETn) begin
+      if (!PRESETn) pending_q <= '0;
+      else pending_q <= pending_d;
+    end
+  end else if (RESET_STYLE == "SYNC") begin: gen_pending_sync
+    always_ff @(posedge PCLK) begin
+      if (!PRESETn) pending_q <= '0;
+      else pending_q <= pending_d;
+    end
+  end
+endgenerate
+
+assign csr_timeout_pending_o = pending_q & {N_SLAVES{CSR_EN}};
+assign irq_o = |csr_timeout_pending_o;
 
 //  SIDEBAND SIGNAL
 
