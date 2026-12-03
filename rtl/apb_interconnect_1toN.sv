@@ -120,6 +120,38 @@ assign D_PREADY = 1'b1;
 assign D_PSLVERR = ERR_ON_UNMAPPED & no_hit & S_PSEL & S_PENABLE;
 
 //  MUX RESPONSE
+always_comb begin : data
+    S_PRDATA = D_PRDATA & {DATA_WIDTH{no_hit}};
+    for (int i = 0; i < N_SLAVES; i = i + 1) begin
+        S_PRDATA |= M_PRDATA[i] & {DATA_WIDTH{M_PSEL[i]}};
+    end
+    if (warm_rstn_active || timeout) begin
+        S_PRDATA = '0;
+    end
+    S_PRDATA &= {DATA_WIDTH{S_PSEL}};
+end
+
+always_comb begin : ready
+    S_PREADY = D_PREADY & no_hit;
+    for (int i = 0; i < N_SLAVES; i = i + 1) begin
+        S_PREADY |= M_PREADY[i] & M_PSEL[i];
+    end
+    if (warm_rstn_active || timeout) begin
+        S_PREADY = 1'b1;
+    end
+    S_PREADY |= ~S_PSEL;
+end
+
+always_comb begin : error
+    S_PSLVERR = D_PSLVERR & no_hit;
+    for (int i = 0; i < N_SLAVES; i = i + 1) begin
+        S_PSLVERR |= M_PSLVERR[i] & M_PSEL[i];
+    end
+    if (warm_rstn_active || timeout) begin
+        S_PSLVERR = 1'b1;
+    end
+    S_PSLVERR &= S_PSEL & S_PENABLE & S_PREADY;
+end
 
 //  COUNTER
 logic                       slv_selected,
