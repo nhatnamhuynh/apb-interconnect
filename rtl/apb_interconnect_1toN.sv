@@ -61,6 +61,24 @@ logic                       D_PSLVERR;
 logic [TIMEOUT_WIDTH-1:0]   thr;
 logic                       timeout;
 
+// WARM RESET
+logic warm_rstn_reg;
+logic warm_rstn_active;
+
+assign warm_rstn_active = (~warm_rstn_i) || warm_rstn_reg;
+
+always_ff@(posedge PCLK or negedge PRESETn) begin : warm_reset
+    if (~PRESETn) begin
+        warm_rstn_reg <= 1'b0;
+    end else begin
+        if (S_PSEL && ~warm_rstn_i && ~S_PENABLE) begin
+            warm_rstn_reg <= 1'b1;
+        end else if (~S_PSEL || (S_PSEL && S_PREADY && S_PENABLE)) begin
+            warm_rstn_reg <= 1'b0;
+        end
+    end
+end 
+
 //  ADDRESS DECODER
 localparam int unsigned OFFSET_BITS = $clog2(DATA_WIDTH/8);
 logic [ADDR_WIDTH-1:0]  aligned_paddr;
