@@ -112,7 +112,7 @@ assign no_hit = ~(|hit) & S_PSEL;
 generate
     for (genvar i = 0; i < N_SLAVES; i = i + 1) begin : fanout
         always_comb begin
-            M_PSEL[i] = hit[i] & S_PSEL & warm_rstn_i;
+            M_PSEL[i] = hit[i] & S_PSEL & ~warm_rstn_active;
             M_PENABLE[i] = M_PSEL[i] & S_PENABLE;
             M_PADDR[i] = (GATE_UNSELECTED && ~M_PSEL[i])?'0:S_PADDR;
             M_PWRITE[i] = (GATE_UNSELECTED && ~M_PSEL[i])?'0:S_PWRITE;
