@@ -198,12 +198,6 @@ generate
     end
 endgenerate
 
-always_ff @(posedge PCLK, negedge PRESETn) begin
-  if (!PRESETn) wait_cnt <= '0; 
-  else if (clr_cnt) wait_cnt <= '0;
-  else wait_cnt <= wait_cnt + 1'b1;
-end
-
 //  CSR INTERFACE
 logic [TIMEOUT_WIDTH-1:0]   thr_masked,
                             selected_thr;
