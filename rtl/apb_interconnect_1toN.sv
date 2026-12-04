@@ -70,6 +70,23 @@ generate
 
 
 endgenerate
+// WARM RESET
+logic warm_rstn_reg;
+logic warm_rstn_active;
+
+assign warm_rstn_active = (~warm_rstn_i) || warm_rstn_reg;
+
+always_ff@(posedge PCLK or negedge PRESETn) begin : warm_reset
+    if (~PRESETn) begin
+        warm_rstn_reg <= 1'b0;
+    end else begin
+        if (S_PSEL && ~warm_rstn_i && ~S_PENABLE) begin
+            warm_rstn_reg <= 1'b1;
+        end else if (~S_PSEL || (S_PSEL && S_PREADY && S_PENABLE)) begin
+            warm_rstn_reg <= 1'b0;
+        end
+    end
+end 
 
 //  ADDRESS DECODER
 localparam int unsigned OFFSET_BITS = $clog2(DATA_WIDTH/8);
@@ -109,6 +126,38 @@ endgenerate
 //  DEFAULT SLAVE
 
 //  MUX RESPONSE
+always_comb begin : data
+    S_PRDATA = D_PRDATA & {DATA_WIDTH{no_hit}};
+    for (int i = 0; i < N_SLAVES; i = i + 1) begin
+        S_PRDATA |= M_PRDATA[i] & {DATA_WIDTH{M_PSEL[i]}};
+    end
+    if (warm_rstn_active || timeout) begin
+        S_PRDATA = '0;
+    end
+    S_PRDATA &= {DATA_WIDTH{S_PSEL}};
+end
+
+always_comb begin : ready
+    S_PREADY = D_PREADY & no_hit;
+    for (int i = 0; i < N_SLAVES; i = i + 1) begin
+        S_PREADY |= M_PREADY[i] & M_PSEL[i];
+    end
+    if (warm_rstn_active || timeout) begin
+        S_PREADY = 1'b1;
+    end
+    S_PREADY |= ~S_PSEL;
+end
+
+always_comb begin : error
+    S_PSLVERR = D_PSLVERR & no_hit;
+    for (int i = 0; i < N_SLAVES; i = i + 1) begin
+        S_PSLVERR |= M_PSLVERR[i] & M_PSEL[i];
+    end
+    if (warm_rstn_active || timeout) begin
+        S_PSLVERR = 1'b1;
+    end
+    S_PSLVERR &= S_PSEL & S_PENABLE & S_PREADY;
+end
 
 //  COUNTER
 logic                       slv_selected,
