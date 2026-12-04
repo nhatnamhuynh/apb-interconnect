@@ -115,6 +115,9 @@ generate
 endgenerate
 
 //  DEFAULT SLAVE
+assign D_PRDATA = '0;
+assign D_PREADY = 1'b1;
+assign D_PSLVERR = ERR_ON_UNMAPPED & no_hit & S_PSEL & S_PENABLE;
 
 //  MUX RESPONSE
 
