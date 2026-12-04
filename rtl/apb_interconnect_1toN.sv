@@ -178,9 +178,9 @@ assign slv_ready    = | (M_PREADY & M_PSEL);
 assign wait_state   = phase_access & ~slv_ready;
 assign thr_en       = thr != '0;
 assign matched      = | (wait_cnt > thr);
-assign timeout      = wait_state & matched & warm_rstn_i & thr_en;
+assign timeout      = wait_state & matched & warm_rstn_active & thr_en;
 
-assign clr_cnt = ~phase_access | slv_ready | timeout | ~warm_rstn_i | ~thr_en;
+assign clr_cnt = ~phase_access | slv_ready | timeout | warm_rstn_active | ~thr_en;
 
 generate
   if (RESET_STYLE == "ASYNC") begin: gen_cnt_async
@@ -232,13 +232,13 @@ generate
   if (RESET_STYLE == "ASYNC") begin: gen_thr_async
     always_ff @(posedge PCLK, negedge PRESETn) begin
       if (!PRESETn) thr <= '0;
-      else if (!warm_rstn_i) thr <= '0;
+      else if (warm_rstn_active) thr <= '0;
       else if (phase_setup) thr <= selected_thr;
     end
   end else if (RESET_STYLE == "SYNC") begin: gen_thr_sync
     always_ff @(posedge PCLK) begin
       if (!PRESETn) thr <= '0;
-      else if (!warm_rstn_i) thr <= '0;
+      else if (warm_rstn_active) thr <= '0;
       else if (phase_setup) thr <= selected_thr;
     end
   end
@@ -271,7 +271,7 @@ assign irq_o = |csr_timeout_pending_o;
 //  SIDEBAND SIGNAL
 logic unmapped;
 assign unmapped = S_PSEL & S_PENABLE & no_hit;
-assign decerr_o = unmapped & warm_rstn_i;
-assign timeout_o = timeout & warm_rstn_i;
+assign decerr_o = unmapped & ~warm_rstn_active;
+assign timeout_o = timeout & ~warm_rstn_active;
 
 endmodule : apb_interconnect_1toN
