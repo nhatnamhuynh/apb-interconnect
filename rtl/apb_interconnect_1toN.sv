@@ -177,10 +177,10 @@ assign phase_access = slv_selected & S_PENABLE;
 assign slv_ready    = | (M_PREADY & M_PSEL);
 assign wait_state   = phase_access & ~slv_ready;
 assign thr_en       = thr != '0;
-assign matched      = | (wait_cnt > thr);
-assign timeout      = wait_state & matched & warm_rstn_active & thr_en;
+assign matched      = (wait_cnt >= thr);
+assign timeout      = wait_state & matched & ~warm_rstn_active & thr_en;
 
-assign clr_cnt = ~phase_access | slv_ready | timeout | warm_rstn_active | ~thr_en;
+assign clr_cnt = ~phase_access | slv_ready | timeout | ~warm_rstn_active | ~thr_en;
 
 generate
   if (RESET_STYLE == "ASYNC") begin: gen_cnt_async
