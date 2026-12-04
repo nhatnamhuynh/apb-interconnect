@@ -130,21 +130,8 @@ assign timeout      = wait_state & matched & warm_rstn_i & thr_en;
 
 assign clr_cnt = ~phase_access | slv_ready | timeout | ~warm_rstn_i | ~thr_en;
 
-generate
-  if (RESET_STYLE == "ASYNC") begin: gen_cnt_async
-    always_ff @(posedge PCLK or negedge PRESETn) begin
-        if (!PRESETn)      wait_cnt <= '0;
-        else if (clr_cnt)  wait_cnt <= '0;
-        else               wait_cnt <= wait_cnt + 1'b1;
-      end
-    end else if (RESET_STYLE == "SYNC") begin : gen_cnt_sync
-      always_ff @(posedge PCLK) begin
-        if (!PRESETn)      wait_cnt <= '0;
-        else if (clr_cnt)  wait_cnt <= '0;
-        else               wait_cnt <= wait_cnt + 1'b1;
-      end
-    end
-endgenerate
+// generate
+// endgenerate
 
 always_ff @(posedge PCLK, negedge PRESETn) begin
   if (!PRESETn) wait_cnt <= '0; 
