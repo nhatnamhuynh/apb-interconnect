@@ -162,10 +162,9 @@ always_comb begin : data
     for (int i = 0; i < N_SLAVES; i = i + 1) begin
         S_PRDATA |= M_PRDATA[i] & {DATA_WIDTH{M_PSEL[i]}};
     end
-    if (warm_rstn_active || timeout) begin
+    if (warm_rstn_active || timeout || S_PWRITE) begin
         S_PRDATA = '0;
     end
-    S_PRDATA &= {DATA_WIDTH{S_PSEL}};
 end
 
 always_comb begin : ready
@@ -287,8 +286,8 @@ generate
   end
 endgenerate
 
-assign csr_timeout_pending_o = pending_q & {N_SLAVES{CSR_EN}};
-assign irq_o = |csr_timeout_pending_o;
+assign csr_timeout_pending_o = pending_d & {N_SLAVES{CSR_EN}} & {N_SLAVES{PRESETn}};
+assign irq_o = | (pending_q & {N_SLAVES{CSR_EN}});
 
 //  SIDEBAND SIGNAL
 logic unmapped;
