@@ -77,17 +77,45 @@ logic warm_rstn_active;
 
 assign warm_rstn_active = (~warm_rstn_i) || warm_rstn_reg;
 
-always_ff@(posedge PCLK or negedge PRESETn) begin : warm_reset
-    if (~PRESETn) begin
+generate
+  if (RESET_STYLE == "ASYNC") begin: warm_rstn_async
+    always_ff@(posedge PCLK or negedge PRESETn) begin : warm_reset
+      if (~PRESETn) begin
         warm_rstn_reg <= 1'b0;
-    end else begin
+      end else begin
         if (S_PSEL && ~warm_rstn_i && ~S_PENABLE) begin
             warm_rstn_reg <= 1'b1;
         end else if (~S_PSEL || (S_PSEL && S_PREADY && S_PENABLE)) begin
             warm_rstn_reg <= 1'b0;
         end
+      end
+    end 
+  end else begin: warm_rstn_sync
+    always_ff@(posedge PCLK) begin: warm_reset
+      if (~PRESETn) begin
+        warm_rstn_reg <= 1'b0;
+      end else begin
+        if (S_PSEL && ~warm_rstn_i && ~S_PENABLE) begin
+            warm_rstn_reg <= 1'b1;
+        end else if (~S_PSEL || (S_PSEL && S_PREADY && S_PENABLE)) begin
+            warm_rstn_reg <= 1'b0;
+        end
+      end
     end
-end 
+  end
+endgenerate
+
+// always_ff@(posedge PCLK or negedge PRESETn) begin : warm_reset
+//     if (~PRESETn) begin
+//         warm_rstn_reg <= 1'b0;
+//     end else begin
+//         if (S_PSEL && ~warm_rstn_i && ~S_PENABLE) begin
+//             warm_rstn_reg <= 1'b1;
+//         end else if (~S_PSEL || (S_PSEL && S_PREADY && S_PENABLE)) begin
+//             warm_rstn_reg <= 1'b0;
+//         end
+//     end
+// end 
 
 //  ADDRESS DECODER
 localparam int unsigned OFFSET_BITS = $clog2(DATA_WIDTH/8);
@@ -135,10 +163,9 @@ always_comb begin : data
     for (int i = 0; i < N_SLAVES; i = i + 1) begin
         S_PRDATA |= M_PRDATA[i] & {DATA_WIDTH{M_PSEL[i]}};
     end
-    if (warm_rstn_active || timeout) begin
+    if (warm_rstn_active || timeout || S_PWRITE) begin
         S_PRDATA = '0;
     end
-    S_PRDATA &= {DATA_WIDTH{S_PSEL}};
 end
 
 always_comb begin : ready
@@ -260,8 +287,8 @@ generate
   end
 endgenerate
 
-assign csr_timeout_pending_o = pending_q & {N_SLAVES{CSR_EN}};
-assign irq_o = |csr_timeout_pending_o;
+assign csr_timeout_pending_o = pending_d & {N_SLAVES{CSR_EN}} & {N_SLAVES{PRESETn}};
+assign irq_o = | (pending_q & {N_SLAVES{CSR_EN}});
 
 //  SIDEBAND SIGNAL
 logic unmapped;
