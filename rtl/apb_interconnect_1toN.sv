@@ -76,17 +76,45 @@ logic warm_rstn_active;
 
 assign warm_rstn_active = (~warm_rstn_i) || warm_rstn_reg;
 
-always_ff@(posedge PCLK or negedge PRESETn) begin : warm_reset
-    if (~PRESETn) begin
+generate
+  if (RESET_STYLE == "ASYNC") begin: warm_rstn_async
+    always_ff@(posedge PCLK or negedge PRESETn) begin : warm_reset
+      if (~PRESETn) begin
         warm_rstn_reg <= 1'b0;
-    end else begin
+      end else begin
         if (S_PSEL && ~warm_rstn_i && ~S_PENABLE) begin
             warm_rstn_reg <= 1'b1;
         end else if (~S_PSEL || (S_PSEL && S_PREADY && S_PENABLE)) begin
             warm_rstn_reg <= 1'b0;
         end
+      end
+    end 
+  end else begin: warm_rstn_sync
+    always_ff@(posedge PCLK) begin: warm_reset
+      if (~PRESETn) begin
+        warm_rstn_reg <= 1'b0;
+      end else begin
+        if (S_PSEL && ~warm_rstn_i && ~S_PENABLE) begin
+            warm_rstn_reg <= 1'b1;
+        end else if (~S_PSEL || (S_PSEL && S_PREADY && S_PENABLE)) begin
+            warm_rstn_reg <= 1'b0;
+        end
+      end
     end
-end 
+  end
+endgenerate
+
+// always_ff@(posedge PCLK or negedge PRESETn) begin : warm_reset
+//     if (~PRESETn) begin
+//         warm_rstn_reg <= 1'b0;
+//     end else begin
+//         if (S_PSEL && ~warm_rstn_i && ~S_PENABLE) begin
+//             warm_rstn_reg <= 1'b1;
+//         end else if (~S_PSEL || (S_PSEL && S_PREADY && S_PENABLE)) begin
+//             warm_rstn_reg <= 1'b0;
+//         end
+//     end
+// end 
 
 //  ADDRESS DECODER
 localparam int unsigned OFFSET_BITS = $clog2(DATA_WIDTH/8);
