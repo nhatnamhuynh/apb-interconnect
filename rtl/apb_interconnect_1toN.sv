@@ -125,7 +125,7 @@ assign aligned_paddr = (S_PADDR >> OFFSET_BITS) << OFFSET_BITS;
 generate
     for (genvar i = 0; i < N_SLAVES; i = i + 1) begin : addr_comp
         always_comb begin
-            if (aligned_paddr >= SLV_BASE_ADDR[i] && aligned_paddr < SLV_BASE_ADDR[i] + SLV_ADDR_SIZE[i])begin
+            if (S_PSEL && aligned_paddr >= SLV_BASE_ADDR[i] && aligned_paddr < SLV_BASE_ADDR[i] + SLV_ADDR_SIZE[i])begin
                 hit[i] = 1'b1;
             end else begin
                 hit[i] = 1'b0;
