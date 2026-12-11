@@ -118,10 +118,9 @@ endgenerate
 // end 
 
 //  ADDRESS DECODER
-localparam int unsigned OFFSET_BITS = $clog2(DATA_WIDTH/8);
-logic [ADDR_WIDTH-1:0]  aligned_paddr;
-
-assign aligned_paddr = (OFFSET_BITS > 0)?{S_PADDR[ADDR_WIDTH-1:OFFSET_BITS], {OFFSET_BITS{1'b0}}}:S_PADDR;
+localparam int unsigned OFFSET_BITS = $clog2(DATA_WIDTH / 8);
+logic [ADDR_WIDTH-1:0] aligned_paddr;
+assign aligned_paddr = (S_PADDR >> OFFSET_BITS) << OFFSET_BITS;
 
 generate
     for (genvar i = 0; i < N_SLAVES; i = i + 1) begin : addr_comp
@@ -146,8 +145,8 @@ generate
             M_PADDR[i] = (GATE_UNSELECTED && ~M_PSEL[i])?'0:S_PADDR;
             M_PWRITE[i] = (GATE_UNSELECTED && ~M_PSEL[i])?'0:S_PWRITE;
             M_PWDATA[i] = (GATE_UNSELECTED && ~M_PSEL[i])?'0:S_PWDATA;
-            M_PSTRB[i] = (GATE_UNSELECTED && ~M_PSEL[i])?'0:S_PSTRB;
-            M_PPROT[i] = (GATE_UNSELECTED && ~M_PSEL[i])?'0:S_PPROT;
+            M_PSTRB[i] = (APB_VERSION == 3)?'0:(GATE_UNSELECTED && ~M_PSEL[i])?'0:S_PSTRB;
+            M_PPROT[i] = (APB_VERSION == 3)?'0:(GATE_UNSELECTED && ~M_PSEL[i])?'0:S_PPROT;
         end
     end
 endgenerate
@@ -156,6 +155,7 @@ endgenerate
 assign D_PRDATA = '0;
 assign D_PREADY = 1'b1;
 assign D_PSLVERR = ERR_ON_UNMAPPED & no_hit & S_PSEL & S_PENABLE;
+assign decerr_o = S_PSEL & S_PENABLE & S_PREADY & no_hit & ~warm_rstn_active; 
 
 //  MUX RESPONSE
 always_comb begin : data
