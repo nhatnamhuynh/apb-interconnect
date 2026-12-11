@@ -11,6 +11,7 @@ module apb_interconnect_1toN #(
   parameter int unsigned TIMEOUT_WIDTH     = 16,
   parameter bit          REG_SLICE         = 1'b0,
   parameter string RESET_STYLE = "ASYNC"
+  parameter int unsigned APB_VERSION       = 4
 ) (
   input  logic                                     PCLK,
   input  logic                                     PRESETn,
