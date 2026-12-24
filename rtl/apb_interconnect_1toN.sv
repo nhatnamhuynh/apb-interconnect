@@ -158,37 +158,110 @@ assign D_PSLVERR = ERR_ON_UNMAPPED & no_hit & S_PSEL & S_PENABLE;
 assign decerr_o = S_PSEL & S_PENABLE & S_PREADY & no_hit & ~warm_rstn_active; 
 
 //  MUX RESPONSE
-always_comb begin : data
-    S_PRDATA = D_PRDATA & {DATA_WIDTH{no_hit}};
-    for (int i = 0; i < N_SLAVES; i = i + 1) begin
+
+generate
+  if (!REG_SLICE) begin : gen_rsp_comb
+    always_comb begin : data
+      S_PRDATA = D_PRDATA & {DATA_WIDTH{no_hit}};
+      for (int i = 0; i < N_SLAVES; i = i + 1) begin
         S_PRDATA |= M_PRDATA[i] & {DATA_WIDTH{M_PSEL[i]}};
-    end
-    if (warm_rstn_active || timeout || S_PWRITE) begin
+      end
+      if (warm_rstn_active || timeout || S_PWRITE) begin
         S_PRDATA = '0;
+      end
     end
-end
 
-always_comb begin : ready
-    S_PREADY = D_PREADY & no_hit;
-    for (int i = 0; i < N_SLAVES; i = i + 1) begin
+    always_comb begin : ready
+      S_PREADY = D_PREADY & no_hit;
+      for (int i = 0; i < N_SLAVES; i = i + 1) begin
         S_PREADY |= M_PREADY[i] & M_PSEL[i];
-    end
-    if (warm_rstn_active || timeout) begin
+      end
+      if (warm_rstn_active || timeout) begin
         S_PREADY = 1'b1;
+      end
+      S_PREADY |= ~S_PSEL;
     end
-    S_PREADY |= ~S_PSEL;
-end
 
-always_comb begin : error
-    S_PSLVERR = D_PSLVERR & no_hit;
-    for (int i = 0; i < N_SLAVES; i = i + 1) begin
+    always_comb begin : error
+      S_PSLVERR = D_PSLVERR & no_hit;
+      for (int i = 0; i < N_SLAVES; i = i + 1) begin
         S_PSLVERR |= M_PSLVERR[i] & M_PSEL[i];
-    end
-    if (warm_rstn_active || timeout) begin
+      end
+      if (warm_rstn_active || timeout) begin
         S_PSLVERR = 1'b1;
+      end
+      S_PSLVERR &= S_PSEL & S_PENABLE & S_PREADY;
     end
-    S_PSLVERR &= S_PSEL & S_PENABLE & S_PREADY;
-end
+
+  end else begin : gen_rsp_reg
+    logic [DATA_WIDTH-1:0] slv_prdata;
+    logic                  slv_pready;
+    logic                  slv_pslverr;
+
+    logic [DATA_WIDTH-1:0] prdata_d,  prdata_q;
+    logic                  pslverr_d, pslverr_q;
+
+    always_comb begin : raw_mux_reg
+      slv_prdata  = '0;
+      slv_pready  = 1'b0;
+      slv_pslverr = 1'b0;
+      for (int i = 0; i < N_SLAVES; i = i + 1) begin
+        slv_prdata  |= M_PRDATA[i] & {DATA_WIDTH{M_PSEL[i]}};
+        slv_pready  |= M_PREADY[i] & M_PSEL[i];
+        slv_pslverr |= M_PSLVERR[i] & M_PSEL[i];
+      end
+    end
+
+    always_comb begin : rsp_next
+      prdata_d  = '0;
+      pslverr_d = 1'b0;
+
+      if ((slv_state == ST_SETUP) && warm_rstn_active) begin
+        prdata_d  = '0;
+        pslverr_d = 1'b1;
+      end else if (slv_state == ST_ACCESS) begin
+        if (warm_rstn_active || timeout) begin
+          prdata_d  = '0;
+          pslverr_d = 1'b1;
+        end else if (no_hit_eff) begin
+          prdata_d  = D_PRDATA;
+          pslverr_d = D_PSLVERR;
+        end else if (slv_pready) begin
+          prdata_d  = pwrite_eff ? '0 : slv_prdata;
+          pslverr_d = slv_pslverr;
+        end
+      end
+    end
+
+    if (RESET_STYLE == "ASYNC") begin : gen_rsp_ff_async
+      always_ff @(posedge PCLK or negedge PRESETn) begin
+        if (!PRESETn) begin
+          prdata_q  <= '0;
+          pslverr_q <= 1'b0;
+        end else begin
+          prdata_q  <= prdata_d;
+          pslverr_q <= pslverr_d;
+        end
+      end
+    end else begin : gen_rsp_ff_sync
+      always_ff @(posedge PCLK) begin
+        if (!PRESETn) begin
+          prdata_q  <= '0;
+          pslverr_q <= 1'b0;
+        end else begin
+          prdata_q  <= prdata_d;
+          pslverr_q <= pslverr_d;
+        end
+      end
+    end
+
+    assign S_PREADY = ~reg_wait_state;
+    assign S_PRDATA  = (slv_state == ST_RESP) ? prdata_q  : '0;
+    assign S_PSLVERR = (slv_state == ST_RESP) ? pslverr_q : 1'b0;
+  end
+endgenerate
+
+
 
 //  COUNTER
 logic                       slv_selected,
@@ -201,7 +274,7 @@ logic                       slv_selected,
 logic [TIMEOUT_WIDTH-1:0]   wait_cnt = '0;
 
 assign slv_selected = |M_PSEL;
-assign phase_access = slv_selected & S_PENABLE;
+assign phase_access = slv_selected & (slv_state == ST_ACCESS);
 assign slv_ready    = | (M_PREADY & M_PSEL);
 assign wait_state   = phase_access & ~slv_ready;
 assign thr_en       = thr != '0;
@@ -248,7 +321,7 @@ always_comb begin
   end
 end
 
-assign phase_setup = slv_selected & ~S_PENABLE;
+assign phase_setup = slv_selected & (slv_state == ST_SETUP);
 
 generate
   if (RESET_STYLE == "ASYNC") begin: gen_thr_async
