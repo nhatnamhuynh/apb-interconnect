@@ -117,6 +117,172 @@ endgenerate
 //     end
 // end 
 
+// FSM
+typedef enum logic [1:0]{
+    ST_IDLE = 2'b00,
+    ST_SETUP = 2'b01,
+    ST_ACCESS = 2'b10,
+    ST_RESP   = 2'b11
+} apb_state_e;
+
+apb_state_e                 slv_state;
+logic                       reg_wait_state;
+
+logic [N_SLAVES-1:0]        hit_eff;
+logic                       no_hit_eff;
+logic [ADDR_WIDTH-1:0]      paddr_eff;
+logic                       pwrite_eff;
+logic [DATA_WIDTH-1:0]      pwdata_eff;
+logic [DATA_WIDTH/8-1:0]    pstrb_eff;
+logic [2:0]                 pprot_eff;
+
+logic [N_SLAVES-1:0]        hit_q;
+logic                       no_hit_q;
+logic [ADDR_WIDTH-1:0]      paddr_q;
+logic                       pwrite_q;
+logic [DATA_WIDTH-1:0]      pwdata_q;
+logic [DATA_WIDTH/8-1:0]    pstrb_q;
+logic [2:0]                 pprot_q;
+
+generate 
+    if (REG_SLICE == 0) begin
+        always_comb begin
+            if (S_PSEL && ~S_PENABLE) slv_state = ST_SETUP;
+            else if (S_PSEL && S_PENABLE) slv_state = ST_ACCESS;
+            else slv_state = ST_IDLE;
+            hit_eff = hit;
+            no_hit_eff = no_hit;
+            paddr_eff = S_PADDR;
+            pwrite_eff = S_PWRITE;
+            pwdata_eff = S_PWDATA;
+            pstrb_eff = S_PSTRB;
+            pprot_eff = S_PPROT;
+            reg_wait_state = 1'b0;
+        end
+    end
+    
+    else begin
+        if (RESET_STYLE == "ASYNC") begin
+            always_ff@(posedge PCLK or negedge PRESETn) begin
+                if (~PRESETn) begin
+                    hit_q <= '0;   
+                    no_hit_q <= '0;
+                    paddr_q <= '0;
+                    pwrite_q <= '0;
+                    pwdata_q <= '0;
+                    pstrb_q <= '0;
+                    pprot_q <= '0;  
+                    slv_state <= ST_IDLE;
+                end
+            
+                else case (slv_state)
+                    ST_IDLE: begin
+                        if (S_PSEL && ~S_PENABLE && ~warm_rstn_active) begin
+                            hit_q <= hit;   
+                            no_hit_q <= no_hit;
+                            paddr_q <= S_PADDR;
+                            pwrite_q <= S_PWRITE;
+                            pwdata_q <= S_PWDATA;
+                            pstrb_q <= S_PSTRB;
+                            pprot_q <= S_PPROT;     
+                            
+                            slv_state <= ST_SETUP;  
+                        end
+                    end
+                    
+                    ST_SETUP: begin
+                        if (warm_rstn_active) slv_state <= ST_IDLE;
+                        else slv_state <= ST_ACCESS;
+                    end
+                    
+                    ST_ACCESS: begin
+                        if (S_PREADY || warm_rstn_active || timeout) begin
+                            if (S_PSEL && ~S_PENABLE && ~warm_rstn_active) begin
+                                hit_q <= hit;   
+                                no_hit_q <= no_hit;
+                                paddr_q <= S_PADDR;
+                                pwrite_q <= S_PWRITE;
+                                pwdata_q <= S_PWDATA;
+                                pstrb_q <= S_PSTRB;
+                                pprot_q <= S_PPROT;      
+                                
+                                slv_state <= ST_SETUP; 
+                            end else slv_state <= ST_IDLE;
+                        end
+                    end
+                    
+                    default: slv_state <= ST_IDLE;
+                endcase
+            end
+        end
+        else begin
+            always_ff@(posedge PCLK) begin
+                if (~PRESETn) begin
+                    hit_q <= '0;   
+                    no_hit_q <= '0;
+                    paddr_q <= '0;
+                    pwrite_q <= '0;
+                    pwdata_q <= '0;
+                    pstrb_q <= '0;
+                    pprot_q <= '0;  
+                    slv_state <= ST_IDLE;
+                end
+                
+                else case (slv_state)
+                    ST_IDLE: begin
+                        if (S_PSEL && ~S_PENABLE && ~warm_rstn_active) begin
+                            hit_q <= hit;   
+                            no_hit_q <= no_hit;
+                            paddr_q <= S_PADDR;
+                            pwrite_q <= S_PWRITE;
+                            pwdata_q <= S_PWDATA;
+                            pstrb_q <= S_PSTRB;
+                            pprot_q <= S_PPROT;     
+                            
+                            slv_state <= ST_SETUP;  
+                        end
+                    end
+                    
+                    ST_SETUP: begin
+                        if (warm_rstn_active) slv_state <= ST_IDLE;
+                        else slv_state <= ST_ACCESS;
+                    end
+                    
+                    ST_ACCESS: begin
+                        if (S_PREADY || warm_rstn_active || timeout) begin
+                            if (S_PSEL && ~S_PENABLE && ~warm_rstn_active) begin
+                                hit_q <= hit;   
+                                no_hit_q <= no_hit;
+                                paddr_q <= S_PADDR;
+                                pwrite_q <= S_PWRITE;
+                                pwdata_q <= S_PWDATA;
+                                pstrb_q <= S_PSTRB;
+                                pprot_q <= S_PPROT;      
+                                
+                                slv_state <= ST_SETUP; 
+                            end else slv_state <= ST_IDLE;
+                        end
+                    end
+                    
+                    default: slv_state <= ST_IDLE;
+                endcase
+            end
+        end
+        
+        always_comb begin
+            hit_eff = hit_q;
+            no_hit_eff = no_hit_q;
+            paddr_eff = paddr_q;
+            pwrite_eff = pwrite_q;
+            pwdata_eff = pwdata_q;
+            pstrb_eff = pstrb_q;
+            pprot_eff = pprot_q;
+            reg_wait_state = (slv_state == ST_SETUP)?1'b1:1'b0;
+        end
+    end 
+endgenerate
+
+
 //  ADDRESS DECODER
 localparam int unsigned OFFSET_BITS = $clog2(DATA_WIDTH / 8);
 logic [ADDR_WIDTH-1:0] aligned_paddr;
