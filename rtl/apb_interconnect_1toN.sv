@@ -105,18 +105,6 @@ generate
   end
 endgenerate
 
-// always_ff@(posedge PCLK or negedge PRESETn) begin : warm_reset
-//     if (~PRESETn) begin
-//         warm_rstn_reg <= 1'b0;
-//     end else begin
-//         if (S_PSEL && ~warm_rstn_i && ~S_PENABLE) begin
-//             warm_rstn_reg <= 1'b1;
-//         end else if (~S_PSEL || (S_PSEL && S_PREADY && S_PENABLE)) begin
-//             warm_rstn_reg <= 1'b0;
-//         end
-//     end
-// end 
-
 // FSM
 typedef enum logic [1:0]{
     ST_IDLE = 2'b00,
@@ -536,7 +524,7 @@ generate
   end
 endgenerate
 
-assign csr_timeout_pending_o = pending_d & {N_SLAVES{CSR_EN}} & {N_SLAVES{PRESETn}};
-assign irq_o = | (pending_q & {N_SLAVES{CSR_EN}});
+assign csr_timeout_pending_o = pending_q & {N_SLAVES{CSR_EN}};
+assign irq_o = |csr_timeout_pending_o;
 
 endmodule : apb_interconnect_1toN
