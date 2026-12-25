@@ -340,7 +340,7 @@ endgenerate
 assign D_PRDATA = '0;
 assign D_PREADY = 1'b1;
 assign D_PSLVERR = ERR_ON_UNMAPPED & no_hit_eff & (slv_state == ST_ACCESS);
-assign decerr_o = (slv_state == ST_ACCESS) & no_hit_eff & ~warm_rstn_active; 
+assign decerr_o = (slv_state == ST_RESP) & no_hit_eff & ~warm_rstn_active; 
 
 //  MUX RESPONSE
 generate
