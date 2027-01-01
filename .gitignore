@@ -1,0 +1,16 @@
+# Simulation & build artifacts
+sim_work/
+xsim.dir/
+obj_dir/
+work/
+csrc/
+simv
+simv.daidir/
+simv_vl
+*.vvp
+*.log
+*.jou
+*.pb
+*.wdb
+*.vcd
+*.fst
