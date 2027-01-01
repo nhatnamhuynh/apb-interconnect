@@ -68,24 +68,25 @@ Tóm tắt các parameter quan trọng (`N\_SLAVES`, `ADDR\_WIDTH`, `DATA\_WIDTH
 
 ## 6. Kết quả kiểm thử \& Trạng thái chất lượng (Verification Status)
 
-Kết quả mô phỏng ghi nhận trên **Vivado xsim 2024.2** (chưa chạy lại toàn bộ 12 cấu hình sau lần tách submodule RTL mới nhất):
+Kết quả mô phỏng thực tế trên **Vivado xsim 2024.2** với bộ RTL tách submodule mới nhất (`dev-reg-slice`, `SEED=1`, `NRAND=4000`):
 
 | Hạng mục | Trạng thái | Ghi chú thực tế |
 |---|---|---|
 | `REQ-VER-002` (`T_DIRECTED`) | PASS | Đọc/ghi word đầu/giữa/cuối từng region, isolation, unaligned |
-| `REQ-VER-003` (`T_RANDOM`) | PASS | Random addr/data/dir/strb/prot/wait/error và warm reset |
+| `REQ-VER-003` (`T_RANDOM`) | PASS | 4000 random transfer/cấu hình (addr/data/dir/strb/prot/wait/error/warm reset) |
 | `REQ-VER-004` (`T_UNMAPPED`) | PASS | Dưới/giữa/trên region, biên ±1 byte, `PRDATA=0`, `decerr_o`, không kích M port |
 | `REQ-VER-005` (`T_B2B`) | PASS | Back-to-back cùng slave, khác slave, mapped ↔ unmapped |
 | `REQ-VER-006` (`T_WAITS`) | PASS | 0–15 wait states và chuỗi wait dài ngẫu nhiên |
 | `REQ-VER-007` (`T_PSLVERR`) | PASS | Pass-through, `ERR_ON_UNMAPPED=0/1`, `S_PSLVERR=0` ngoài completion cycle |
 | `REQ-VER-008` (`T_STRB`) | PASS (APB4) | Đã test `PSTRB`/`PPROT` pass-through; **chưa test nhánh `APB_VERSION=3`** |
-| `REQ-VER-010` (Config sweep) | PASS (9 config `REG_SLICE=0`) | Đã PASS 9 config (`N_SLAVES` 1/2/4/16/32, `DATA_WIDTH` 8/16/32, `ERR_ON_UNMAPPED` 0/1, `GATE_UNSELECTED` 0/1, `CSR_EN` 0/1). Script hiện mở rộng lên 12 config (thêm `REG_SLICE=1`), cần chạy lại đầy đủ |
-| `REQ-VER-011` (Negative elab) | PASS (9/9) | 9/9 case vi phạm `REQ-CFG-002` bị reject tại elaboration + `NEG_NONE` pass |
-| `REQ-VER-013` (Optional features) | PASS | Timeout, `GATE_UNSELECTED=1`, `REG_SLICE=1` (`run_one` với `REG_SLICE=1` PASS: 2486 transfers, 0 error, 0 warning) |
+| `REQ-VER-010` (Config sweep) | PASS (12/12) | 12/12 cấu hình PASS (`N_SLAVES` 1/2/4/16/32, `ADDR_WIDTH` 12/16/32, `DATA_WIDTH` 8/16/32, `ERR_ON_UNMAPPED` 0/1, `GATE_UNSELECTED` 0/1, `CSR_EN` 0/1, `TIMEOUT_CYCLES` 0/5, `REG_SLICE` 0/1). 11/12 cấu hình 0 error / 0 warning; `cfg_4` (`N_SLAVES=1`) có 1 coverage warning `[COVERAGE] not hit: multiple_pending` (do chỉ có 1 slave) |
+| `REQ-VER-011` (Negative elab) | PASS (10/10) | `NEG_NONE` elaborate thành công; 9/9 case vi phạm `REQ-CFG-002` bị reject tại elaboration |
+| `REQ-VER-013` (Optional features) | PASS | Timeout, `GATE_UNSELECTED=1`, `REG_SLICE=1` (`T_REG_SLICE` PASS qua toàn bộ cấu hình `REG_SLICE=1` trong sweep) |
 | `REQ-VER-016` / `018` (`T_TIMEOUT`) | PASS | Threshold riêng từng endpoint, `T` vs `T+1`, `T=0`, đổi threshold, `CSR_EN=0`, pending/EOI/`irq_o`, EOI trùng chu kỳ timeout |
 | `REQ-VER-017` (`T_WARM`, `T_WARM_ORDER`, `T_PRESET`) | PASS | Warm reset tại idle/SETUP/ACCESS/wait (1 & 3 chu kỳ), SETUP nhả trước ACCESS, endpoint X/hang, thứ tự reset Core, `PRESETn` ưu tiên |
+| Unit test `apb_icn_csr` | PASS (11/11) | `tb/tb_apb_icn_csr.sv` PASS 11/11 (0 failed): `TIMEOUT_THR` RW, `TIMEOUT_STATUS` HW set, `EOI` W1C/read=0, `PSLVERR` địa chỉ không hợp lệ |
 | `REQ-VER-015` / `019` (Formal) | Chưa làm | Chưa có formal verification |
-| `REQ-VER-020` (End-to-end với CSR block thật) | Chưa làm | TB chính lái CSR interface trực tiếp; mới có unit test riêng `tb/tb_apb_icn_csr.sv` cho `rtl/apb_icn_csr.sv` |
+| `REQ-VER-020` (End-to-end với CSR block thật) | Chưa làm | TB chính lái CSR interface trực tiếp, chưa nối end-to-end với `rtl/apb_icn_csr.sv` |
 | Lint / Synthesis & Timing | Chưa chạy | Chưa có báo cáo lint và synthesis/timing |
 
 
