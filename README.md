@@ -16,13 +16,48 @@ Liệt kê cây thư mục dự án (`rtl/`, `tb/`, `examples/`, `docs/`, `READM
 
 ## 3. Yêu cầu công cụ (Prerequisites)
 
-Ghi rõ tên và phiên bản các công cụ cần có để chạy dự án: Simulator (Verilator / QuestaSim / ModelSim / Icarus Verilog), công cụ Lint (nếu có), và công cụ Synthesis (nếu có).
+- **Simulator đã kiểm chứng thực tế:** AMD/Xilinx Vivado Simulator (`xvlog`, `xelab`, `xsim`) **v2024.2** trên Windows (PowerShell).
+- **Simulator khác:** có sẵn script `tb/run_sim.sh` (bash) cho QuestaSim, VCS, Xcelium và Verilator, nhưng **chưa chạy kiểm chứng thực tế** trên các công cụ này.
+- **Lint / Synthesis:** chưa thực hiện trong phạm vi hiện tại.
 
 
 
 ## 4. Hướng dẫn chạy nhanh (Quick Start)
 
-Cung cấp các lệnh copy-paste chạy được ngay để: biên dịch và chạy toàn bộ test, chạy từng nhóm testcase riêng, kiểm tra Lint, và mở xem waveform.
+Chạy mô phỏng bằng Vivado Simulator trên Windows (từ thư mục gốc repository):
+
+```powershell
+# Chạy cấu hình mặc định (full test suite)
+.\tb\run_vivado.ps1
+
+# Chạy một nhóm test đơn lẻ:
+# DIRECTED | UNMAPPED | B2B | WAITS | PSLVERR | STRB | TIMEOUT | WARM | WARM_ORDER | PRESET | REG_SLICE | RANDOM
+.\tb\run_vivado.ps1 -Mode one -Test WARM
+
+# Đổi seed và số transfer ngẫu nhiên
+.\tb\run_vivado.ps1 -Mode one -Seed 42 -Nrand 1000
+
+# Quét 12 cấu hình parameter
+.\tb\run_vivado.ps1 -Mode sweep
+
+# Chạy 10 negative elaboration tests (REQ-CFG-001/002)
+.\tb\run_vivado.ps1 -Mode neg
+
+# Xuất và mở waveform (.wdb) bằng Vivado GUI
+.\tb\run_vivado.ps1 -Mode one -DebugWave
+xsim sim_work\sim_one.wdb -gui
+```
+
+Script cho môi trường Linux (chưa kiểm chứng thực tế):
+
+```bash
+cd tb
+./run_sim.sh questa one      # hỗ trợ: questa | vcs | xrun | verilator
+./run_sim.sh questa sweep
+./run_sim.sh questa neg
+```
+
+*(Chưa có lệnh kiểm tra Lint vì chưa tích hợp flow lint.)*
 
 
 ## 5. Tham số cấu hình \& Ví dụ tích hợp (Parameters \& Integration)
@@ -33,13 +68,43 @@ Tóm tắt các parameter quan trọng (`N\_SLAVES`, `ADDR\_WIDTH`, `DATA\_WIDTH
 
 ## 6. Kết quả kiểm thử \& Trạng thái chất lượng (Verification Status)
 
-Tóm tắt kết quả chạy các nhóm testcase (`REQ-VER-001` đến `REQ-VER-020`), tình trạng Lint-clean, và kết quả synthesis/timing (nếu có).
+Kết quả mô phỏng ghi nhận trên **Vivado xsim 2024.2** (chưa chạy lại toàn bộ 12 cấu hình sau lần tách submodule RTL mới nhất):
+
+| Hạng mục | Trạng thái | Ghi chú thực tế |
+|---|---|---|
+| `REQ-VER-002` (`T_DIRECTED`) | PASS | Đọc/ghi word đầu/giữa/cuối từng region, isolation, unaligned |
+| `REQ-VER-003` (`T_RANDOM`) | PASS | Random addr/data/dir/strb/prot/wait/error và warm reset |
+| `REQ-VER-004` (`T_UNMAPPED`) | PASS | Dưới/giữa/trên region, biên ±1 byte, `PRDATA=0`, `decerr_o`, không kích M port |
+| `REQ-VER-005` (`T_B2B`) | PASS | Back-to-back cùng slave, khác slave, mapped ↔ unmapped |
+| `REQ-VER-006` (`T_WAITS`) | PASS | 0–15 wait states và chuỗi wait dài ngẫu nhiên |
+| `REQ-VER-007` (`T_PSLVERR`) | PASS | Pass-through, `ERR_ON_UNMAPPED=0/1`, `S_PSLVERR=0` ngoài completion cycle |
+| `REQ-VER-008` (`T_STRB`) | PASS (APB4) | Đã test `PSTRB`/`PPROT` pass-through; **chưa test nhánh `APB_VERSION=3`** |
+| `REQ-VER-010` (Config sweep) | PASS (9 config `REG_SLICE=0`) | Đã PASS 9 config (`N_SLAVES` 1/2/4/16/32, `DATA_WIDTH` 8/16/32, `ERR_ON_UNMAPPED` 0/1, `GATE_UNSELECTED` 0/1, `CSR_EN` 0/1). Script hiện mở rộng lên 12 config (thêm `REG_SLICE=1`), cần chạy lại đầy đủ |
+| `REQ-VER-011` (Negative elab) | PASS (9/9) | 9/9 case vi phạm `REQ-CFG-002` bị reject tại elaboration + `NEG_NONE` pass |
+| `REQ-VER-013` (Optional features) | PASS | Timeout, `GATE_UNSELECTED=1`, `REG_SLICE=1` (`run_one` với `REG_SLICE=1` PASS: 2486 transfers, 0 error, 0 warning) |
+| `REQ-VER-016` / `018` (`T_TIMEOUT`) | PASS | Threshold riêng từng endpoint, `T` vs `T+1`, `T=0`, đổi threshold, `CSR_EN=0`, pending/EOI/`irq_o`, EOI trùng chu kỳ timeout |
+| `REQ-VER-017` (`T_WARM`, `T_WARM_ORDER`, `T_PRESET`) | PASS | Warm reset tại idle/SETUP/ACCESS/wait (1 & 3 chu kỳ), SETUP nhả trước ACCESS, endpoint X/hang, thứ tự reset Core, `PRESETn` ưu tiên |
+| `REQ-VER-015` / `019` (Formal) | Chưa làm | Chưa có formal verification |
+| `REQ-VER-020` (End-to-end với CSR block thật) | Chưa làm | TB chính lái CSR interface trực tiếp; mới có unit test riêng `tb/tb_apb_icn_csr.sv` cho `rtl/apb_icn_csr.sv` |
+| Lint / Synthesis & Timing | Chưa chạy | Chưa có báo cáo lint và synthesis/timing |
 
 
 
 ## 7. Giả định \& Giới hạn (Assumptions \& Limitations)
 
-Liệt kê các ràng buộc quan trọng khi tích hợp vào SoC: mọi tín hiệu đồng bộ với `PCLK` (không có CDC bên trong), master giữ `S\_PSEL = 0` khi `PRESETn = 0`, address map cố định lúc elaboration, `warm\_rstn\_i` đồng bộ với `PCLK`, interconnect không phát reset ra endpoint, và giới hạn `N\_SLAVES` tối đa 32.
+**Giả định tích hợp:**
+- Một clock domain duy nhất (`PCLK`); không có CDC bên trong.
+- Master tuân thủ APB (giữ ổn định tín hiệu request trong suốt transfer) và giữ `S_PSEL = 0` khi `PRESETn = 0`.
+- `warm_rstn_i` đồng bộ với `PCLK` (rộng ≥ 1 chu kỳ); interconnect không phát reset ra endpoint hay CSR block.
+- Address map cố định tại elaboration (`SLV_ADDR_SIZE` là lũy thừa của 2 và ≥ `DATA_WIDTH/8`; `SLV_BASE_ADDR` align theo size; không chồng lấn; nằm trong `2**ADDR_WIDTH`).
+
+**Giới hạn hiện tại:**
+- `N_SLAVES` trong 1–32, `ADDR_WIDTH` trong 2–32, `DATA_WIDTH` thuộc `{8, 16, 32}`; không hỗ trợ region có kích thước không phải lũy thừa của 2 (`REQ-DEC-008`).
+- Khi `REG_SLICE = 1`, mỗi transfer tăng cố định **+2 chu kỳ latency** so với `REG_SLICE = 0`.
+- Khi `GATE_UNSELECTED = 1`, testbench chỉ kiểm tra gating trong lúc có transfer (không kiểm tra pha idle).
+- Warm reset giữ nguyên `csr_timeout_pending_o` và `irq_o` (chỉ xóa bởi EOI hoặc `PRESETn`) và terminate transfer với `S_PSLVERR = 1`.
+- Nếu chạy bằng Verilator (2-state), các kiểm tra truyền lan `X` (`REQ-WRM-004`, `REQ-RST-003`) không có ý nghĩa.
+- Chưa có formal verification, báo cáo lint, báo cáo synthesis/timing và test tích hợp end-to-end với `apb_icn_csr`.
 
 
 
